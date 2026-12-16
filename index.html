@@ -110,6 +110,13 @@
         <button onclick="abrirAjustes()" style="background:var(--warning); border:none; padding:5px 10px; border-radius:5px; font-weight:bold; cursor:pointer;">⚙️ Ajustes</button>
     </div>
 
+    <div style="text-align:center;margin:8px 0">
+      <button id="consultaCMR" type="button" onclick="consultarCMR()" style="border:1px solid #196554;border-radius:8px;color:#135545;background:white;padding:9px 14px;font-weight:600;cursor:pointer">Consultar CMR · solo lectura</button>
+    </div>
+    <style>
+    body.consulta #contenedorFormulario,body.consulta [onclick^="abrirAjustes"],body.consulta [onclick^="editar("],body.consulta [onclick^="borrar("],body.consulta [onclick^="sincronizarArrastre"],body.consulta [onclick^="agregarFaltante"],body.consulta [onclick^="setSubTab"],body.consulta [onclick^="setMainTab"] {display:none!important}
+    body.consulta #estadoSinc{font-size:13px!important}
+    </style>
     <div id="estadoSinc" style="text-align:center; font-size:10px; margin-bottom:10px; padding:4px; border-radius:5px; background:#e8f4ff; color:#0056b3; font-weight:bold;">🔄 Sincronizando Bóveda...</div>
 
     <div class="dashboard" id="contenedorDashboard"></div>
@@ -407,7 +414,35 @@
 <script>
     const scriptURL = 'https://script.google.com/macros/s/AKfycbyUalUyCaHhGJLzrN8hYqPFPX_I0Bczt9ZejbY3brEfwsbs4k685PKnbg9MhUosrS5O/exec';
 
+    let consultaActiva = false, sincronizacion = 0;
+    async function consultarCMR() {
+        if (consultaActiva) { location.reload(); return; }
+        const enlace = (prompt('Pega el enlace de la app web V15.2. Solo se usará para esta consulta y no se guardará.') || '').trim();
+        if (!enlace) return;
+        const boton = document.getElementById('consultaCMR');
+        boton.disabled = true;
+        try {
+            const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(enlace));
+            const firma = Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2, '0')).join('');
+            if (firma !== '841a1d15a1f6bd33bc397d02f37adfdfb7fdda33fb52cc193ef17ad73637522e') {
+                alert('El enlace no coincide con la implementación V15.2. Copia la URL completa que termina en /exec.');
+                return;
+            }
+            const respuesta = await fetch(enlace, {cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});
+            if (!respuesta.ok) throw Error();
+            const datos = await respuesta.json();
+            if (!Array.isArray(datos?.movimientos) || !datos.config?.tarjetas?.some(t=>t.id==='CMR')) throw Error();
+            consultaActiva = true;
+            document.body.classList.add('consulta');
+            boton.textContent = 'Salir de la consulta CMR';
+            await sync(datos);
+        } catch(e) {
+            alert('No se pudo abrir la consulta CMR. Comprueba la conexión y los permisos de Google.');
+        } finally { boton.disabled = false; }
+    }
+
     async function apiPost(payload) {
+        if (consultaActiva) throw Error('Consulta CMR de solo lectura.');
         const response = await fetch(scriptURL, { method: 'POST', body: JSON.stringify(payload) });
         if (!response.ok) throw new Error(`Error HTTP ${response.status}`);
         const result = await response.json();
@@ -487,7 +522,7 @@
         let idx = cfg.hiddenCards.indexOf(id);
         if (idx > -1) cfg.hiddenCards.splice(idx, 1);
         else cfg.hiddenCards.push(id);
-        try { localStorage.setItem('cfg_v17', JSON.stringify(cfg)); } catch(e){}
+        try { if (!consultaActiva) localStorage.setItem('cfg_v17', JSON.stringify(cfg)); } catch(e){}
         render();
     }
 
@@ -515,16 +550,22 @@
 
     async function obtenerUF() { try { const r = await fetch('https://mindicador.cl/api/uf'); const d = await r.json(); valorUF = d.serie[0].valor; document.getElementById('textoUF').innerHTML = `UF: <strong>$${valorUF.toLocaleString()}</strong>`; render(); } catch(e) {} }
 
-    async function sync() {
+    async function sync(lectura = null) {
+        if (consultaActiva && !lectura) return;
+        const turno = ++sincronizacion;
         const estado = document.getElementById('estadoSinc');
         try {
             estado.innerText = "🔄 Sincronizando con Google Sheets...";
             estado.style.background = "#e8f4ff";
             estado.style.color = "#0056b3";
 
-            const r = await fetch(scriptURL + "?t=" + Date.now());
-            if (!r.ok) throw new Error("Error HTTP " + r.status);
-            const d = await r.json();
+            let d = lectura;
+            if (!lectura) {
+                const r = await fetch(scriptURL + "?t=" + Date.now());
+                if (!r.ok) throw new Error("Error HTTP " + r.status);
+                d = await r.json();
+            }
+            if (turno !== sincronizacion) return;
             if (!d || typeof d !== "object") throw new Error("Respuesta inválida del servidor");
             if (d.ok === false) throw new Error(d.error || "Error del servidor");
 
@@ -543,23 +584,29 @@
                     usuario: m.usuario || "",
                     evento: m.evento || ""
                 }));
-                try { localStorage.setItem('db_v17', JSON.stringify(db)); } catch (storageErr) { console.warn('No se pudo actualizar la copia local:', storageErr); }
+                try { if (!consultaActiva) localStorage.setItem('db_v17', JSON.stringify(db)); } catch (storageErr) { console.warn('No se pudo actualizar la copia local:', storageErr); }
             }
 
             if (d.config && typeof d.config === 'object') {
                 cfg = d.config;
+                if (lectura) {
+                    cfg.cajas = (cfg.cajas || []).filter(c => c.id !== 'Fuerte');
+                    const efectivo = (cfg.cuentas || []).find(c=>c.id==='Efectivo');
+                    if (efectivo) efectivo.nombre = 'Efectivo';
+                }
                 validarEstructuraCfg();
-                try { localStorage.setItem('cfg_v17', JSON.stringify(cfg)); } catch (storageErr) { console.warn('No se pudo guardar la configuración local:', storageErr); }
+                try { if (!consultaActiva) localStorage.setItem('cfg_v17', JSON.stringify(cfg)); } catch (storageErr) { console.warn('No se pudo guardar la configuración local:', storageErr); }
             }
 
             autoRescateCajas();
             renderUIConfig();
             render();
-            estado.innerText = "✅ Sincronizado con Google Sheets";
+            estado.innerText = lectura ? 'CMR · Solo lectura · ' + db.filter(m=>m.tipo==='Gasto_CMR').length + ' movimientos · Sin cargos automáticos' : "✅ Sincronizado con Google Sheets";
             estado.style.background = "#d4edda";
             estado.style.color = "#155724";
-            await procesarRecurrentes();
+            if (!consultaActiva) await procesarRecurrentes();
         } catch (err) {
+            if (turno !== sincronizacion) return;
             console.error("Error sincronización:", err);
             estado.innerText = "⚠️ No se pudo sincronizar: " + (err.message || "error desconocido");
             estado.style.background = "#f8d7da";
@@ -595,6 +642,7 @@
     async function procesarRecurrentes() {
         let huboCambios = false;
         for (const { r, evId, fStr } of recurrentesDelCiclo()) {
+            if (consultaActiva) return;
             const mov = {
                 id: Date.now() + Math.floor(Math.random()*100000),
                 fecha: fStr,
@@ -611,13 +659,14 @@
             };
             try {
                 const resp = await apiPost({ action: 'addRecurrente', data: mov });
+                if (consultaActiva) return;
                 if (!resp.result.duplicate) { db.push(mov); huboCambios = true; }
             } catch (err) {
                 console.error("Error recurrente:", r.nombre, err);
             }
         }
         if (huboCambios) {
-            try { localStorage.setItem('db_v17', JSON.stringify(db)); } catch (err) { console.warn(err); }
+            try { if (!consultaActiva) localStorage.setItem('db_v17', JSON.stringify(db)); } catch (err) { console.warn(err); }
             render();
         }
     }
@@ -809,7 +858,7 @@
             await apiPost({ action: idEditando ? 'update' : 'upsert', data: mov });
             const idx = db.findIndex(m => String(m.id) === String(mov.id));
             if(idx >= 0) db[idx] = mov; else db.push(mov);
-            localStorage.setItem('db_v17', JSON.stringify(db));
+            if (!consultaActiva) localStorage.setItem('db_v17', JSON.stringify(db));
             cancelarEdicion(); render();
             document.getElementById('estadoSinc').innerText = "✅ Movimiento guardado";
             if(document.getElementById('resReporte').style.display === 'block') generarReporte();
@@ -860,7 +909,7 @@
         const mov = { id: Date.now(), fecha: new Date().toISOString().substring(0, 10), descripcion: "Sincronización de Saldo (Ajuste)", monto: diferencia, categoria: "Ajuste", usuario: "Familia", tipo: "Ajuste_" + currentCardView, esCuota: false, valorCuota: 0, cuotaBase: 1, numCuotas: 0, evento: "" };
         try {
             await apiPost({ action: 'upsert', data: mov });
-            db.push(mov); localStorage.setItem('db_v17', JSON.stringify(db));
+            db.push(mov); if (!consultaActiva) localStorage.setItem('db_v17', JSON.stringify(db));
             render(); document.getElementById('modalEstadoCuenta').style.display = 'none';
             alert("¡Saldo sincronizado con éxito!");
         } catch(err) {
@@ -1041,7 +1090,7 @@
         document.getElementById('valRacha').innerText = ult ? Math.max(0, Math.floor((hoy - new Date(ult.fecha+'T12:00:00'))/864e5)) : 0;
         
         const tb = document.querySelector('#tablaHistorial tbody'); tb.innerHTML = '';
-        [...db].reverse().slice(0, 15).forEach(m => { 
+        [...db].reverse().slice(0, consultaActiva ? db.length : 15).forEach(m => { 
             if(!m || !m.tipo || typeof m.tipo !== 'string') return;
             let badgeTipo = m.tipo.startsWith('Ingreso') ? '<span class="bag" style="background:#28a745;color:#fff;">Ingreso</span>' : '<span class="bag" style="background:#dc3545;color:#fff;">Gasto</span>';
             if(m.tipo.startsWith('Traspaso') || m.tipo.startsWith('Pago')) badgeTipo = '<span class="bag" style="background:#6c757d;color:#fff;">Movimiento</span>'; else if(m.tipo.startsWith('Ajuste_')) badgeTipo = '<span class="bag" style="background:#17a2b8;color:#fff;">Ajuste Banco</span>'; else if(m.tipo === 'TransferenciaInterna') badgeTipo = '<span class="bag" style="background:#17a2b8;color:#fff;">Transf. Interna</span>';
@@ -1191,7 +1240,7 @@
         try {
             await apiPost({ action: 'upsert', data: mov });
             db.push(mov);
-            localStorage.setItem('db_v17', JSON.stringify(db));
+            if (!consultaActiva) localStorage.setItem('db_v17', JSON.stringify(db));
             globalFaltantes.splice(idx, 1);
             pintarResultadosConciliacion();
             render();
@@ -1279,7 +1328,7 @@
         cfg.diaCiclo = nuevoDia;
         try {
             await apiPost({ action: 'saveConfig', config: cfg });
-            localStorage.setItem('cfg_v17', JSON.stringify(cfg));
+            if (!consultaActiva) localStorage.setItem('cfg_v17', JSON.stringify(cfg));
             document.getElementById('modalAjustes').style.display='none';
             renderUIConfig(); setMainTab('Gasto'); render();
             document.getElementById('estadoSinc').innerText = "✅ Configuración guardada";
@@ -1353,7 +1402,7 @@
             document.getElementById('estadoSinc').innerText = "⏳ Eliminando...";
             await apiPost({ action: 'delete', id: id });
             db = db.filter(m => String(m.id) !== String(id));
-            localStorage.setItem('db_v17', JSON.stringify(db));
+            if (!consultaActiva) localStorage.setItem('db_v17', JSON.stringify(db));
             const matchNoBanco = globalNoEnBanco.findIndex(m => String(m.id) === String(id));
             if(matchNoBanco >= 0) { globalNoEnBanco.splice(matchNoBanco, 1); pintarResultadosConciliacion(); }
             render();
