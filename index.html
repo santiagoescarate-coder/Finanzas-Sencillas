@@ -567,20 +567,34 @@
         }
     }
 
+    // Solo genera vencimientos del ciclo vigente: jamás reconstruye ciclos cerrados.
+    function recurrentesDelCiclo(hoy = new Date()) {
+        const pendientes = [];
+        const fechaHoy = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
+        for (const r of (cfg.recurrentes || [])) {
+            const dia = Number(r.dia);
+            if (!Number.isInteger(dia) || dia < 1 || dia > 31) continue;
+            const tarjeta = (cfg.tarjetas || []).find(t => r.tarjeta === 'Gasto_' + t.id);
+            const ciclo = getCiclo(fechaHoy, tarjeta ? tarjeta.diaCorte : null);
+            const primerMes = new Date(ciclo.inicio.getFullYear(), ciclo.inicio.getMonth(), 1);
+            const ultimoMes = new Date(fechaHoy.getFullYear(), fechaHoy.getMonth(), 1);
+            for (let mesCursor = primerMes; mesCursor <= ultimoMes; mesCursor = new Date(mesCursor.getFullYear(), mesCursor.getMonth() + 1, 1)) {
+                const y = mesCursor.getFullYear(), m = mesCursor.getMonth();
+                const ultimoDia = new Date(y, m + 1, 0).getDate();
+                const fecha = new Date(y, m, Math.min(dia, ultimoDia));
+                if (fecha < ciclo.inicio || fecha > ciclo.fin || fecha > fechaHoy) continue;
+                const evId = `REC_${r.id}_${y}_${m + 1}`;
+                if (db.some(mov => mov.evento === evId)) continue;
+                const fStr = `${y}-${String(m + 1).padStart(2,'0')}-${String(fecha.getDate()).padStart(2,'0')}`;
+                pendientes.push({ r, evId, fStr });
+            }
+        }
+        return pendientes;
+    }
+
     async function procesarRecurrentes() {
-        if(!cfg.recurrentes || cfg.recurrentes.length === 0) return;
-        const hoy = new Date();
-        const y = hoy.getFullYear(), mes = hoy.getMonth() + 1, dia = hoy.getDate();
         let huboCambios = false;
-
-        for (const r of cfg.recurrentes) {
-            if (dia < r.dia) continue;
-            const evId = `REC_${r.id}_${y}_${mes}`;
-            if (db.some(mov => mov.evento === evId)) continue;
-
-            const ultimoDiaMes = new Date(y, mes, 0).getDate();
-            const diaReal = Math.min(r.dia, ultimoDiaMes);
-            const fStr = `${y}-${String(mes).padStart(2,'0')}-${String(diaReal).padStart(2,'0')}`;
+        for (const { r, evId, fStr } of recurrentesDelCiclo()) {
             const mov = {
                 id: Date.now() + Math.floor(Math.random()*100000),
                 fecha: fStr,
@@ -595,7 +609,6 @@
                 numCuotas: 0,
                 evento: evId
             };
-
             try {
                 const resp = await apiPost({ action: 'addRecurrente', data: mov });
                 if (!resp.result.duplicate) { db.push(mov); huboCambios = true; }
@@ -603,9 +616,8 @@
                 console.error("Error recurrente:", r.nombre, err);
             }
         }
-
         if (huboCambios) {
-            localStorage.setItem('db_v17', JSON.stringify(db));
+            try { localStorage.setItem('db_v17', JSON.stringify(db)); } catch (err) { console.warn(err); }
             render();
         }
     }
