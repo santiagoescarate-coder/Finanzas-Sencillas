@@ -12,8 +12,8 @@
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
     <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
     <title>Finanzas Sencillas</title>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <style>
         :root { --primary: #007bff; --success: #28a745; --danger: #dc3545; --dark: #343a40; --warning: #ffc107; --purple: #6f42c1; --info: #17a2b8; }
         body { font-family: 'Segoe UI', sans-serif; background-color: #f4f7f6; margin: 0; padding: 10px; color: #333; }
@@ -90,7 +90,7 @@
         .concil-item { display: flex; justify-content: space-between; align-items: center; background: #fff; padding: 8px; border: 1px solid #ddd; border-radius: 6px; margin-bottom: 5px; font-size: 11px; }
     </style>
 </head>
-<body>
+<body class="espera">
 
 <div class="container">
     <div class="header-flex">
@@ -110,15 +110,48 @@
         <button onclick="abrirAjustes()" style="background:var(--warning); border:none; padding:5px 10px; border-radius:5px; font-weight:bold; cursor:pointer;">⚙️ Ajustes</button>
     </div>
 
-    <div style="text-align:center;margin:8px 0">
-      <button id="consultaCMR" type="button" onclick="consultarCMR()" style="border:1px solid #196554;border-radius:8px;color:#135545;background:white;padding:9px 14px;font-weight:600;cursor:pointer">Consultar CMR · solo lectura</button>
-    </div>
     <style>
-    body.consulta #contenedorFormulario,body.consulta [onclick^="abrirAjustes"],body.consulta [onclick^="editar("],body.consulta [onclick^="borrar("],body.consulta [onclick^="sincronizarArrastre"],body.consulta [onclick^="agregarFaltante"],body.consulta [onclick^="setSubTab"],body.consulta [onclick^="setMainTab"] {display:none!important}
-    body.consulta #estadoSinc{font-size:13px!important}
+        .cmr-bar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; justify-content:center; margin:5px 0 10px }
+        .cmr-btn { font-size:13px; line-height:1.3; font-family:inherit; font-weight:600; border:1px solid #bfdbd0; border-radius:10px; color:#135545; background:#fff; padding:10px 13px; min-height:42px; cursor:pointer }
+        .cmr-btn.principal { background:#135545; color:white; border-color:#135545 }
+        .cmr-btn.sutil { border-color:transparent; color:#495d57; background:transparent }
+        .cmr-btn:disabled { opacity:.6; cursor:wait }
+        .cmr-btn:focus-visible, #enlaceCMR:focus-visible { outline:3px solid #6ec5a7; outline-offset:2px }
+        #dialogoCMR { width:min(400px,calc(100% - 32px)); box-sizing:border-box; padding:23px; border:0; border-radius:18px; color:#193a30; box-shadow:0 18px 70px #071c1870 }
+        #dialogoCMR::backdrop { background:#102c25a6 }
+        #dialogoCMR h2 { margin:0 0 10px; font-size:21px }
+        #dialogoCMR p { margin:0 0 16px; font-size:14px; line-height:1.45; color:#485f58 }
+        #dialogoCMR label { color:#304b42; font-size:13px; margin:0 0 6px }
+        #enlaceCMR { padding:12px; font-size:16px; -webkit-text-security:disc }
+        #dialogoCMR .cmr-btn { width:100%; margin-top:8px; font-size:15px }
+        #dialogoCMR #avisoCMR { margin:8px 0 0; color:#8a381a; font-size:13px }
+        #estadoSinc { text-align:center; font-size:12px; line-height:1.5; margin-bottom:12px; padding:8px; border-radius:8px; background:#e8f4ff; color:#0056b3; font-weight:600 }
+        body.espera #panelApp, body.espera .top-controls, body.espera #badgeRacha,
+        body.consulta .top-controls, body.consulta #contenedorFormulario, body.consulta [onclick^="editar("],
+        body.consulta [onclick^="borrar("], body.consulta [onclick^="sincronizarArrastre"], body.consulta [onclick^="agregarFaltante"],
+        body.consulta [onclick^="setSubTab"], body.consulta [onclick^="setMainTab"],
+        body.consulta #tablaHistorial :is(th,td):last-child { display:none!important }
     </style>
-    <div id="estadoSinc" style="text-align:center; font-size:10px; margin-bottom:10px; padding:4px; border-radius:5px; background:#e8f4ff; color:#0056b3; font-weight:bold;">🔄 Sincronizando Bóveda...</div>
-
+    <div class="cmr-bar">
+        <button class="cmr-btn principal" id="consultaCMR" type="button" onclick="abrirConexionCMR()" hidden>Conectar CMR</button>
+        <button class="cmr-btn principal" id="refrescarCMR" type="button" onclick="actualizarCMR()" hidden>Actualizar</button>
+        <button class="cmr-btn" id="salirCMR" type="button" onclick="modoHabitual()" hidden>Modo habitual</button>
+        <button class="cmr-btn sutil" id="olvidarCMR" type="button" onclick="olvidarConexionCMR()" hidden>Olvidar enlace</button>
+    </div>
+    <dialog id="dialogoCMR" aria-labelledby="tituloCMR">
+        <form id="formConexionCMR" autocomplete="off">
+            <h2 id="tituloCMR">Conectar CMR</h2>
+            <p>Guarda el enlace una vez para consultar los gastos al abrir la app. La consulta es de solo lectura.</p>
+            <label for="enlaceCMR">Enlace privado de Google · V15.2</label>
+            <input id="enlaceCMR" type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Pega el enlace terminado en /exec" required>
+            <p id="avisoCMR" role="status">Usa esta opción solo en un celular de confianza. Quien abra la app podrá ver tus movimientos.</p>
+            <button class="cmr-btn principal" type="submit" value="guardar">Guardar y abrir</button>
+            <button class="cmr-btn" type="submit" value="temporal">Solo esta vez</button>
+            <button class="cmr-btn sutil" type="button" onclick="document.getElementById('dialogoCMR').close()">Cancelar</button>
+        </form>
+    </dialog>
+    <div id="estadoSinc" role="status" aria-live="polite">Abriendo Finanzas Sencillas…</div>
+    <div id="panelApp">
     <div class="dashboard" id="contenedorDashboard"></div>
     
     <div class="expand-panel" style="border-color:#ffeeba;">
@@ -307,6 +340,7 @@
         <thead><tr><th>Fecha</th><th>Detalle</th><th>Monto</th><th>Acción</th></tr></thead>
         <tbody></tbody>
     </table>
+    </div>
 </div>
 
 <div id="modalEstadoCuenta" class="modal">
@@ -415,30 +449,229 @@
     const scriptURL = 'https://script.google.com/macros/s/AKfycbyUalUyCaHhGJLzrN8hYqPFPX_I0Bczt9ZejbY3brEfwsbs4k685PKnbg9MhUosrS5O/exec';
 
     let consultaActiva = false, sincronizacion = 0;
-    async function consultarCMR() {
-        if (consultaActiva) { location.reload(); return; }
-        const enlace = (prompt('Pega el enlace de la app web V15.2. Solo se usará para esta consulta y no se guardará.') || '').trim();
-        if (!enlace) return;
-        const boton = document.getElementById('consultaCMR');
-        boton.disabled = true;
+    const cmrUI = id => document.getElementById(id);
+    const dialogoCMR = cmrUI('dialogoCMR');
+    const avisoInicialCMR = cmrUI('avisoCMR').textContent;
+    let enlaceActivoCMR = '', peticionCMR = null, ultimaLecturaCMR = '';
+
+    // Solo se persiste la conexión si el usuario lo elige. La clave no es exportable.
+    // El mismo origen puede usarla, por eso se ofrece también una sesión temporal.
+    async function almacenCMR(operacion, valor) {
+        const base = await new Promise((resolve, reject) => {
+            const req = indexedDB.open('finanzas-sencillas-cmr', 1);
+            req.onupgradeneeded = () => req.result.createObjectStore('conexion');
+            req.onerror = req.onblocked = () => reject(new Error('Acceso local no disponible'));
+            req.onsuccess = () => resolve(req.result);
+        });
         try {
-            const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(enlace));
-            const firma = Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2, '0')).join('');
-            if (firma !== '841a1d15a1f6bd33bc397d02f37adfdfb7fdda33fb52cc193ef17ad73637522e') {
-                alert('El enlace no coincide con la implementación V15.2. Copia la URL completa que termina en /exec.');
+            return await new Promise((resolve, reject) => {
+                const tx = base.transaction('conexion', operacion === 'leer' ? 'readonly' : 'readwrite');
+                const tabla = tx.objectStore('conexion');
+                const req = operacion === 'leer' ? tabla.get('cmr') :
+                    operacion === 'borrar' ? tabla.delete('cmr') : tabla.put(valor, 'cmr');
+                tx.oncomplete = () => resolve(req.result);
+                tx.onabort = tx.onerror = () => reject(new Error('No se pudo acceder a la conexión'));
+            });
+        } finally {
+            base.close();
+        }
+    }
+    async function guardarEnlaceCMR(enlace) {
+        const llave = await crypto.subtle.generateKey({name:'AES-GCM', length:256}, false, ['encrypt','decrypt']);
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const datos = await crypto.subtle.encrypt({name:'AES-GCM', iv}, llave, new TextEncoder().encode(enlace));
+        await almacenCMR('guardar', {llave, iv, datos});
+    }
+    async function leerEnlaceCMR() {
+        const registro = await almacenCMR('leer');
+        if (!registro) return '';
+        const datos = await crypto.subtle.decrypt({name:'AES-GCM', iv:registro.iv}, registro.llave, registro.datos);
+        return new TextDecoder().decode(datos);
+    }
+    async function enlaceCMRValido(enlace) {
+        const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(enlace));
+        const firma = Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2, '0')).join('');
+        return firma === '841a1d15a1f6bd33bc397d02f37adfdfb7fdda33fb52cc193ef17ad73637522e';
+    }
+    function estadoCMR(texto, error = false) {
+        const estado = cmrUI('estadoSinc');
+        estado.textContent = texto;
+        estado.style.background = error ? '#fff2dc' : '#e8f4ff';
+        estado.style.color = error ? '#7a360d' : '#0056b3';
+    }
+    function abrirConexionCMR() {
+        if (cmrUI('consultaCMR').dataset.volver === 'si') {
+            location.reload();
+            return;
+        }
+        cmrUI('avisoCMR').textContent = avisoInicialCMR;
+        dialogoCMR.showModal();
+        cmrUI('enlaceCMR').focus();
+    }
+    dialogoCMR.addEventListener('close', () => {
+        cmrUI('enlaceCMR').value = '';
+        if (!consultaActiva) peticionCMR?.abort();
+    });
+    function mostrarConsultaCMR(enlace, guardada) {
+        ++sincronizacion; // Descarta cualquier respuesta tardía de la conexión habitual.
+        consultaActiva = true;
+        enlaceActivoCMR = enlace;
+        document.body.classList.add('consulta', 'espera');
+        cmrUI('consultaCMR').hidden = true;
+        cmrUI('refrescarCMR').hidden = false;
+        cmrUI('salirCMR').hidden = false;
+        cmrUI('olvidarCMR').hidden = !guardada;
+        limpiarConciliacion();
+        datosExportarGlobal = [];
+        cmrUI('resReporte').style.display = 'none';
+        cmrUI('tablaReporte').querySelector('tbody').replaceChildren();
+        cmrUI('resReporteSum').replaceChildren();
+    }
+    async function obtenerCMR(enlace, controlador) {
+        const limite = setTimeout(() => controlador.abort(), 20000);
+        try {
+            const respuesta = await fetch(enlace, {method:'GET', cache:'no-store', credentials:'omit',
+                referrerPolicy:'no-referrer', signal:controlador.signal});
+            if (!respuesta.ok) throw new Error();
+            const datos = await respuesta.json();
+            if (datos?.ok === false || !Array.isArray(datos?.movimientos) ||
+                !Array.isArray(datos.config?.tarjetas) || !datos.config.tarjetas.some(t=>t.id==='CMR')) throw new Error();
+            return datos;
+        } finally {
+            clearTimeout(limite);
+        }
+    }
+    async function pintarConsultaCMR(datos) {
+        if (!await sync(datos)) throw new Error();
+        document.body.classList.remove('espera');
+        ultimaLecturaCMR = new Date().toLocaleTimeString('es-CL', {hour:'2-digit', minute:'2-digit'});
+        cmrUI('estadoSinc').textContent = 'CMR · Solo lectura · ' + db.filter(m=>m.tipo==='Gasto_CMR').length +
+            ' movimientos · Actualizado ' + ultimaLecturaCMR;
+        if (cmrUI('modalEstadoCuenta').style.display === 'flex' && globalTarjetasData[currentCardView]) {
+            verEstadoCuenta(currentCardView);
+        }
+    }
+    cmrUI('formConexionCMR').addEventListener('submit', async evento => {
+        evento.preventDefault();
+        if (peticionCMR) return;
+        const enlace = cmrUI('enlaceCMR').value.trim();
+        const recordar = evento.submitter?.value === 'guardar';
+        const aviso = cmrUI('avisoCMR');
+        const botones = dialogoCMR.querySelectorAll('button[type=submit]');
+        const controlador = peticionCMR = new AbortController();
+        botones.forEach(b => b.disabled = true);
+        aviso.textContent = 'Comprobando la conexión…';
+        try {
+            if (!await enlaceCMRValido(enlace)) {
+                aviso.textContent = 'Revisa el enlace V15.2. Copia la dirección completa hasta /exec.';
                 return;
             }
-            const respuesta = await fetch(enlace, {cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});
-            if (!respuesta.ok) throw Error();
-            const datos = await respuesta.json();
-            if (!Array.isArray(datos?.movimientos) || !datos.config?.tarjetas?.some(t=>t.id==='CMR')) throw Error();
-            consultaActiva = true;
-            document.body.classList.add('consulta');
-            boton.textContent = 'Salir de la consulta CMR';
-            await sync(datos);
-        } catch(e) {
-            alert('No se pudo abrir la consulta CMR. Comprueba la conexión y los permisos de Google.');
-        } finally { boton.disabled = false; }
+            const datos = await obtenerCMR(enlace, controlador);
+            if (controlador.signal.aborted || !dialogoCMR.open) return;
+            mostrarConsultaCMR(enlace, false);
+            dialogoCMR.close();
+            await pintarConsultaCMR(datos);
+            if (recordar) {
+                cmrUI('salirCMR').disabled = true;
+                try {
+                    await guardarEnlaceCMR(enlace);
+                    cmrUI('olvidarCMR').hidden = false;
+                    cmrUI('estadoSinc').append(' · Conexión guardada');
+                } catch {
+                    estadoCMR('Consulta abierta solo por esta vez. El navegador no pudo guardar el enlace en este dispositivo.', true);
+                }
+            }
+        } catch {
+            if (dialogoCMR.open) aviso.textContent = 'No se pudo conectar. Revisa internet y vuelve a intentarlo.';
+            else if (consultaActiva) estadoCMR('No se pudo abrir la consulta. Pulsa Actualizar para volver a intentarlo.', true);
+        } finally {
+            cmrUI('salirCMR').disabled = false;
+            botones.forEach(b => b.disabled = false);
+            peticionCMR = null;
+        }
+    });
+
+    async function actualizarCMR() {
+        if (!consultaActiva || !enlaceActivoCMR || peticionCMR) return;
+        const controlador = peticionCMR = new AbortController();
+        cmrUI('refrescarCMR').disabled = true;
+        estadoCMR('Actualizando CMR desde Google Sheets…');
+        try {
+            const datos = await obtenerCMR(enlaceActivoCMR, controlador);
+            if (!controlador.signal.aborted) await pintarConsultaCMR(datos);
+        } catch {
+            const anterior = ultimaLecturaCMR ? ' Última consulta a las ' + ultimaLecturaCMR + '.' : '';
+            estadoCMR('Sin conexión con la CMR.' + anterior + ' Pulsa Actualizar para reintentar.', true);
+        } finally {
+            peticionCMR = null;
+            cmrUI('refrescarCMR').disabled = false;
+        }
+    }
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) actualizarCMR();
+    });
+    window.addEventListener('pageshow', evento => { if (evento.persisted) actualizarCMR(); });
+    window.addEventListener('online', actualizarCMR);
+    window.addEventListener('offline', () => {
+        if (consultaActiva) {
+            peticionCMR?.abort();
+            estadoCMR('Sin internet. La consulta se actualizará al recuperar la conexión.', true);
+        }
+    });
+    function modoHabitual() {
+        if (!confirm('¿Volver a la conexión habitual? Allí se habilitan el registro de gastos y los cobros automáticos.')) return;
+        history.replaceState({habitualUnaVez:true}, '', location.pathname);
+        location.reload();
+    }
+    async function olvidarConexionCMR() {
+        if (!confirm('¿Quitar la conexión guardada de este dispositivo? Los movimientos de Google Sheets se conservarán.')) return;
+        try {
+            await almacenCMR('borrar');
+            peticionCMR?.abort();
+            location.replace(location.pathname + '?modo=conectar');
+        } catch {
+            estadoCMR('No se pudo quitar la conexión. Vuelve a intentarlo.', true);
+        }
+    }
+
+    async function iniciarFinanzas() {
+        const modo = new URLSearchParams(location.search).get('modo');
+        const habitual = history.state?.habitualUnaVez === true;
+        if (habitual || modo === 'conectar') history.replaceState(null, '', location.pathname);
+        if (!habitual) {
+            try {
+                const enlace = await leerEnlaceCMR();
+                if (enlace) {
+                    if (!await enlaceCMRValido(enlace)) throw new Error();
+                    mostrarConsultaCMR(enlace, true);
+                    obtenerUF();
+                    await actualizarCMR();
+                    return;
+                }
+            } catch {
+                cmrUI('consultaCMR').hidden = cmrUI('salirCMR').hidden = cmrUI('olvidarCMR').hidden = false;
+                estadoCMR('No se pudo leer la conexión guardada. Conecta la CMR o elige el modo habitual.', true);
+                return;
+            }
+        }
+        cmrUI('consultaCMR').hidden = false;
+        if (modo === 'conectar') {
+            cmrUI('salirCMR').hidden = false;
+            obtenerUF();
+            estadoCMR('Conecta tu CMR para ver los movimientos de Google Sheets.');
+            abrirConexionCMR();
+            return;
+        }
+        if (habitual) {
+            try {
+                if (await almacenCMR('leer')) {
+                    cmrUI('consultaCMR').textContent = 'Volver a CMR';
+                    cmrUI('consultaCMR').dataset.volver = 'si';
+                }
+            } catch {}
+        }
+        document.body.classList.remove('espera');
+        await init();
     }
 
     async function apiPost(payload) {
@@ -601,10 +834,11 @@
             autoRescateCajas();
             renderUIConfig();
             render();
-            estado.innerText = lectura ? 'CMR · Solo lectura · ' + db.filter(m=>m.tipo==='Gasto_CMR').length + ' movimientos · Sin cargos automáticos' : "✅ Sincronizado con Google Sheets";
+            if (!lectura) estado.innerText = "✅ Sincronizado con Google Sheets";
             estado.style.background = "#d4edda";
             estado.style.color = "#155724";
             if (!consultaActiva) await procesarRecurrentes();
+            return true;
         } catch (err) {
             if (turno !== sincronizacion) return;
             console.error("Error sincronización:", err);
@@ -917,6 +1151,12 @@
         }
     }
 
+    function textoHTML(valor) {
+        const nodo = document.createElement('span');
+        nodo.textContent = valor ?? '';
+        return nodo.innerHTML;
+    }
+
     function render() {
         if(!Array.isArray(db)) db = [];
         const ciclo = getCiclo(); document.getElementById('infoCicloGraf').innerText = ` (${ciclo.inicio.toLocaleDateString()} al ${ciclo.fin.toLocaleDateString()})`;
@@ -986,7 +1226,7 @@
                     if(m.esCuota) {
                         let cDiff = diffCiclos(fM, tConfig.diaCorte, hoy);
                         let cuoAct = m.cuotaBase + cDiff;
-                        if(cuoAct >= 1 && cuoAct <= m.numCuotas) { tData[tId].gastoCuo += m.valorCuota; tData[tId].detalleCuo.push(`${m.descripcion} (Cuota ${cuoAct}/${m.numCuotas}) : $${m.valorCuota.toLocaleString()}`); }
+                        if(cuoAct >= 1 && cuoAct <= m.numCuotas) { tData[tId].gastoCuo += m.valorCuota; tData[tId].detalleCuo.push(`${textoHTML(m.descripcion)} (Cuota ${cuoAct}/${m.numCuotas}) : $${m.valorCuota.toLocaleString()}`); }
                         let cuotasPasadas = cuoAct - 1; if(cuotasPasadas > m.numCuotas) cuotasPasadas = m.numCuotas;
                         if(cuotasPasadas > 0) tData[tId].histFacturado += (cuotasPasadas * m.valorCuota);
                         if(cuoAct >= 1 && cuoAct <= m.numCuotas && esCicloAct) { outCic += m.valorCuota; gCat[m.categoria] = (gCat[m.categoria] || 0) + m.valorCuota; }
@@ -996,7 +1236,7 @@
                         else if(esCicloAnt && (cuoAct-1) >= 1 && (cuoAct-1) <= m.numCuotas) valToChart = m.valorCuota;
                         else isExpense = false;
                     } else { 
-                        if(esCicloCard) { tData[tId].gasto1 += m.monto; tData[tId].detalle1.push(`${m.descripcion} : $${m.monto.toLocaleString()}`); } else if(fM < cardCycle.inicio) { tData[tId].histFacturado += m.monto; }
+                        if(esCicloCard) { tData[tId].gasto1 += m.monto; tData[tId].detalle1.push(`${textoHTML(m.descripcion)} : $${m.monto.toLocaleString()}`); } else if(fM < cardCycle.inicio) { tData[tId].histFacturado += m.monto; }
                         if(esCicloAct) { outCic += m.monto; gCat[m.categoria] = (gCat[m.categoria] || 0) + m.monto; } 
                     }
                 }
@@ -1089,7 +1329,7 @@
         const ult = [...db].reverse().find(m => m && m.tipo && typeof m.tipo === 'string' && m.tipo.startsWith('Gasto_')); 
         document.getElementById('valRacha').innerText = ult ? Math.max(0, Math.floor((hoy - new Date(ult.fecha+'T12:00:00'))/864e5)) : 0;
         
-        const tb = document.querySelector('#tablaHistorial tbody'); tb.innerHTML = '';
+        const tb = document.querySelector('#tablaHistorial tbody'); let filasHistorial = '';
         [...db].reverse().slice(0, consultaActiva ? db.length : 15).forEach(m => { 
             if(!m || !m.tipo || typeof m.tipo !== 'string') return;
             let badgeTipo = m.tipo.startsWith('Ingreso') ? '<span class="bag" style="background:#28a745;color:#fff;">Ingreso</span>' : '<span class="bag" style="background:#dc3545;color:#fff;">Gasto</span>';
@@ -1101,10 +1341,11 @@
             else if(m.tipo.startsWith('GastoLinea_')) badgeOri = `<span class="bag" style="background:#6f42c1;color:#fff;">Línea</span>`;
             else if(m.tipo === 'TransferenciaInterna') badgeOri = ``;
             
-            let badgeCat = `<span class="bag" style="background:#eef2f5;color:#666;border:1px solid #ddd;">${m.categoria || "N/A"}</span>`;
-            tb.innerHTML += `<tr><td>${(m.fecha||"").substring(5)}</td><td><strong>${m.descripcion}</strong><br>${badgeTipo}${badgeOri}${badgeCat}</td><td>$${(m.monto||0).toLocaleString()}</td><td style="min-width:40px;"><button class="action-btn btn-edit" onclick="editar(${m.id})">✏️</button><button class="action-btn btn-del" onclick="borrar(${m.id})">X</button></td></tr>`; 
+            let badgeCat = `<span class="bag" style="background:#eef2f5;color:#666;border:1px solid #ddd;">${textoHTML(m.categoria || "N/A")}</span>`;
+            filasHistorial += `<tr><td>${(m.fecha||"").substring(5)}</td><td><strong>${textoHTML(m.descripcion)}</strong><br>${badgeTipo}${badgeOri}${badgeCat}</td><td>$${(m.monto||0).toLocaleString()}</td><td style="min-width:40px;"><button class="action-btn btn-edit" onclick="editar(${m.id})">✏️</button><button class="action-btn btn-del" onclick="borrar(${m.id})">X</button></td></tr>`;
         });
         
+        tb.innerHTML = filasHistorial;
         let momBadge = document.getElementById('momBadge');
         let totalOutActFiltrado = Object.values(gCatFiltrado).reduce((a,b)=>a+b, 0);
         if(outCicAnt > 0) {
@@ -1123,6 +1364,7 @@
     }
 
     function updateCharts(inc, out, catsAct, catsAnt) {
+        if (typeof Chart === 'undefined') return;
         let sortedCats = Object.entries(catsAct).sort((a, b) => b[1] - a[1]);
         let lbls = sortedCats.map(x => {
             let cat = x[0]; let vAct = x[1]; let vAnt = catsAnt[cat] || 0;
@@ -1144,6 +1386,7 @@
     }
 
     function renderTendencias() {
+        if (typeof Chart === 'undefined') return;
         let cat = document.getElementById('selTendenciaCat').value; let medio = document.getElementById('selTendenciaMedio').value; if(!cat || !medio) return;
         let agg = {};
         db.forEach(m => {
@@ -1225,7 +1468,7 @@
         html += `<h4 style="color:#0056b3; font-size:12px; border-bottom:1px solid #ddd; padding-bottom:5px; margin-top:15px;">🔍 Posibles Duplicados / Errores</h4>`;
         if(globalNoEnBanco.length === 0) { html += `<p style="font-size:11px; color:#28a745;">¡No hay duplicados a la vista en este rango de fechas!</p>`; } 
         else {
-            globalNoEnBanco.slice(0, 8).forEach(m => { html += `<div class="concil-item"><div><b>${m.fecha.substring(5)}</b> | ${m.descripcion}<br><span style="color:#666;">$${m.monto.toLocaleString()}</span></div><button onclick="borrar(${m.id}); pintarResultadosConciliacion()" style="background:var(--danger); color:white; border:none; padding:5px 8px; border-radius:5px; cursor:pointer; font-weight:bold;">🗑️ Borrar</button></div>`; });
+            globalNoEnBanco.slice(0, 8).forEach(m => { html += `<div class="concil-item"><div><b>${m.fecha.substring(5)}</b> | ${textoHTML(m.descripcion)}<br><span style="color:#666;">$${m.monto.toLocaleString()}</span></div><button onclick="borrar(${m.id}); pintarResultadosConciliacion()" style="background:var(--danger); color:white; border:none; padding:5px 8px; border-radius:5px; cursor:pointer; font-weight:bold;">🗑️ Borrar</button></div>`; });
             if(globalNoEnBanco.length > 8) html += `<p style="font-size:9px; color:#999;">Y ${globalNoEnBanco.length - 8} más ocultos.</p>`;
         }
         div.innerHTML = html; div.style.display = 'block';
@@ -1294,7 +1537,7 @@
                 if(m.tipo.startsWith('GastoLinea_')) sumLinea += m.monto; 
                 if(m.tipo.startsWith('Gasto_')) sumTarjetas += m.monto; 
             }
-            tb.innerHTML += `<tr><td>${m.fecha.substring(5)}</td><td>${m.descripcion}<br><span style="font-size:9px;color:#999;">${m.categoria}</span></td><td style="color:${color}; font-weight:bold;">$${m.monto.toLocaleString()}</td><td style="min-width:40px;"><button class="action-btn btn-edit" onclick="editar(${m.id})">✏️</button><button class="action-btn btn-del" onclick="borrar(${m.id})">X</button></td></tr>`; 
+            tb.innerHTML += `<tr><td>${m.fecha.substring(5)}</td><td>${textoHTML(m.descripcion)}<br><span style="font-size:9px;color:#999;">${textoHTML(m.categoria)}</span></td><td style="color:${color}; font-weight:bold;">$${m.monto.toLocaleString()}</td><td style="min-width:40px;"><button class="action-btn btn-edit" onclick="editar(${m.id})">✏️</button><button class="action-btn btn-del" onclick="borrar(${m.id})">X</button></td></tr>`;
         });
 
         document.getElementById('resReporteSum').innerHTML = `<div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:15px; font-size:11px;"><div style="background:#e8f4ff; padding:10px; border-radius:8px; border:1px solid #b8daff;"><div style="color:#0056b3;">Gastado Cuentas</div><div style="font-size:15px; font-weight:bold; color:#0056b3;">$${sumBolsillo.toLocaleString()}</div></div><div style="background:#fff3cd; padding:10px; border-radius:8px; border:1px solid #ffeeba;"><div style="color:#856404;">Gastado Tarjetas</div><div style="font-size:15px; font-weight:bold; color:#856404;">$${sumTarjetas.toLocaleString()}</div></div><div style="background:#f3e8ff; padding:10px; border-radius:8px; border:1px solid #d6b3ff;"><div style="color:#4c2889;">Usado Línea Cr.</div><div style="font-size:15px; font-weight:bold; color:#4c2889;">$${sumLinea.toLocaleString()}</div></div><div style="background:#d4edda; padding:10px; border-radius:8px; border:1px solid #c3e6cb;"><div style="color:#155724;">Enviado a Ahorros</div><div style="font-size:15px; font-weight:bold; color:#155724;">$${sumFuerte.toLocaleString()}</div></div></div><div style="background:#e2e3e5; padding:10px; border-radius:8px; text-align:center; margin-bottom:15px;"><div style="font-size:11px; color:#383d41;">INGRESOS DEL PERÍODO</div><div style="font-size:18px; font-weight:bold; color:var(--success);">$${sumIngreso.toLocaleString()}</div></div>`;
@@ -1424,7 +1667,11 @@
         });
     }
 
-    init();
+    // La consulta no depende de que los gráficos ni el lector de Excel hayan cargado.
+    document.addEventListener('DOMContentLoaded', () => {
+        if (!document.body.classList.contains('espera') && !chartG && typeof Chart !== 'undefined') render();
+    });
+    iniciarFinanzas();
 </script>
 </body>
 </html>
