@@ -125,6 +125,35 @@
         #enlaceCMR { padding:12px; font-size:16px; -webkit-text-security:disc }
         #dialogoCMR .cmr-btn { width:100%; margin-top:8px; font-size:15px }
         #dialogoCMR #avisoCMR { margin:8px 0 0; color:#8a381a; font-size:13px }
+        #resumenFamiliar { margin:0 0 16px; color:#18382f; font:14px/1.4 'Segoe UI', sans-serif; font-variant-numeric:tabular-nums }
+        #resumenFamiliar [hidden] { display:none!important }
+        .familia-cabecera, .familia-fila, .familia-apartado { display:flex; align-items:center; justify-content:space-between; gap:10px }
+        .familia-cabecera { flex-wrap:wrap; margin:14px 0 10px }
+        .familia-cabecera h2 { margin:0; font-size:19px; letter-spacing:-.35px }
+        .familia-cabecera button { background:white; border:1px solid #c8dbd4; color:#235949; font-size:12px; padding:8px 12px; border-radius:9px; cursor:pointer }
+        .familia-resumen { background:#123e33; color:white; border-radius:14px; padding:16px; display:grid; grid-template-columns:1fr 1fr; gap:12px }
+        .familia-resumen div+div { border-left:1px solid #457165; padding-left:13px }
+        .familia-resumen span, .familia-resumen small { display:block; color:#cce9df; font-size:12px }
+        .familia-resumen b { display:block; font-size:clamp(16px,4.85vw,23px); letter-spacing:-.4px; margin:3px 0 }
+        .familia-fila { border-top:1px solid #e1ebe7; padding:10px 0; align-items:baseline }
+        .familia-fila>span { min-width:0; overflow-wrap:anywhere; font-weight:600 }
+        .familia-fila>b, .familia-apartado>b { white-space:nowrap; font-size:14px }
+        .familia-fila small, #resumenFamiliar small { display:block; line-height:1.45; font-weight:400; font-size:12px; margin-top:2px }
+        .familia-cabecera small, .familia-fila small, #resumenFamiliar details small { color:#50665e }
+        #resumenFamiliar details { margin-top:8px; border:1px solid #d9e6e0; border-radius:12px; padding:0 13px }
+        #resumenFamiliar summary { cursor:pointer; min-height:44px; box-sizing:border-box; padding:12px 0; font-weight:600; font-size:14px }
+        #resumenFamiliar summary b { float:right; margin-left:7px }
+        #resumenFamiliar details p { margin:0 0 12px; font-size:12px; color:#526860 }
+        .familia-fondo { margin-top:9px; padding:12px 14px; background:#edf7f3; border-radius:10px; font-size:13px; color:#164f40 }
+        .familia-fondo small { margin-top:5px!important }
+        #resumenFamiliar .familia-apartado { padding:10px 0; border-top:1px solid #e1ebe7; font-size:13px }
+        @media(max-width:390px) {
+            .familia-resumen { padding:12px; gap:7px }
+            .familia-resumen div+div { padding-left:10px }
+            #resumenFamiliar summary { font-size:13px }
+            .familia-fila { font-size:13px; gap:7px }
+        }
+
         #estadoSinc { text-align:center; font-size:12px; line-height:1.5; margin-bottom:12px; padding:8px; border-radius:8px; background:#e8f4ff; color:#0056b3; font-weight:600 }
         body.espera #panelApp, body.espera .top-controls, body.espera #badgeRacha,
         body.consulta .top-controls, body.consulta #contenedorFormulario, body.consulta [onclick^="editar("],
@@ -141,7 +170,7 @@
     <dialog id="dialogoCMR" aria-labelledby="tituloCMR">
         <form id="formConexionCMR" autocomplete="off">
             <h2 id="tituloCMR">Conectar CMR</h2>
-            <p>Guarda el enlace una vez para consultar los gastos al abrir la app. La consulta es de solo lectura.</p>
+            <p>Guarda el enlace una vez para consultar tus finanzas al abrir la app. La consulta es de solo lectura.</p>
             <label for="enlaceCMR">Enlace privado de Google · V15.2</label>
             <input id="enlaceCMR" type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Pega el enlace terminado en /exec" required>
             <p id="avisoCMR" role="status">Usa esta opción solo en un celular de confianza. Quien abra la app podrá ver tus movimientos.</p>
@@ -152,6 +181,7 @@
     </dialog>
     <div id="estadoSinc" role="status" aria-live="polite">Abriendo Finanzas Sencillas…</div>
     <div id="panelApp">
+    <section id="resumenFamiliar" aria-label="Resumen familiar" hidden></section>
     <div class="dashboard" id="contenedorDashboard"></div>
     
     <div class="expand-panel" style="border-color:#ffeeba;">
@@ -224,7 +254,7 @@
         </div>
     </div>
 
-    <div class="expand-panel">
+    <div class="expand-panel" id="bloqueCreditos">
         <div class="expand-header" onclick="togglePanel('panelCreditos')">🏦 Créditos Mayores (Totales) <span>▼</span></div>
         <div class="expand-content" id="panelCreditos"></div>
     </div>
@@ -545,8 +575,11 @@
         if (!await sync(datos)) throw new Error();
         document.body.classList.remove('espera');
         ultimaLecturaCMR = new Date().toLocaleTimeString('es-CL', {hour:'2-digit', minute:'2-digit'});
-        cmrUI('estadoSinc').textContent = 'CMR · Solo lectura · ' + db.filter(m=>m.tipo==='Gasto_CMR').length +
-            ' movimientos · Actualizado ' + ultimaLecturaCMR;
+        const estadoLectura = cfg.planFamiliar?.corte ?
+            'Solo lectura · ' + db.filter(m=>m.tipo==='Gasto_CMR').length + ' movimientos CMR · ' +
+            db.filter(m=>m.tipo.startsWith('Ingreso')).length + ' ingresos' :
+            'CMR · Solo lectura · ' + db.filter(m=>m.tipo==='Gasto_CMR').length + ' movimientos';
+        cmrUI('estadoSinc').textContent = estadoLectura + ' · Actualizado ' + ultimaLecturaCMR;
         if (cmrUI('modalEstadoCuenta').style.display === 'flex' && globalTarjetasData[currentCardView]) {
             verEstadoCuenta(currentCardView);
         }
@@ -760,7 +793,7 @@
     }
 
     function isHidden(id) { return cfg.hiddenCards && cfg.hiddenCards.includes(id); }
-    function formatMoney(amount, id) { return isHidden(id) ? "$ ••••••" : "$" + amount.toLocaleString(); }
+    function formatMoney(amount, id) { return isHidden(id) ? "$ ••••••" : "$" + amount.toLocaleString('es-CL'); }
     function getEyeIcon(id) { return isHidden(id) ? '🙈' : '👁️'; }
 
     function poblarFiltroCategorias() {
@@ -1157,6 +1190,94 @@
         return nodo.innerHTML;
     }
 
+    // Datos del corte recibido por la conexión privada. El calendario no crea movimientos.
+    function pintarPlanFamiliar() {
+        const panel = cmrUI('resumenFamiliar');
+        const plan = cfg.planFamiliar;
+        panel.hidden = !plan?.corte;
+        if (panel.hidden) { panel.innerHTML = ''; return; }
+        const clp = n => '$' + Math.round(Number(n) || 0).toLocaleString('es-CL');
+        const fecha = (iso, largo = false) => {
+            const d = new Date(iso + 'T12:00:00');
+            return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('es-CL', {
+                day:'numeric', month:'short', ...(largo ? {year:'numeric'} : {})
+            });
+        };
+        const fila = (nombre, monto, nota = '') => '<div class="familia-fila"><span>' + textoHTML(nombre) +
+            (nota ? '<small>' + textoHTML(nota) + '</small>' : '') + '</span><b>' + textoHTML(monto) + '</b></div>';
+        const apartado = (id, titulo, monto, html, abierto = false) => {
+            const previo = document.getElementById(id);
+            const mostrar = previo ? previo.open : abierto;
+            return '<details id="' + id + '"' + (mostrar ? ' open' : '') + '><summary>' +
+                (monto ? '<b>' + textoHTML(monto) + '</b>' : '') + textoHTML(titulo) + '</summary>' + html + '</details>';
+        };
+        const sumar = lista => lista.reduce((s, m) => s + Number(m.monto || 0), 0);
+        const ingresos = db.filter(m => (m.tipo === 'Ingreso' || m.tipo.startsWith('IngresoCuenta_')) &&
+            m.fecha >= plan.desde && m.fecha <= plan.corte).sort((a,b) => a.fecha.localeCompare(b.fecha));
+        const creditos = (cfg.creditos || []).filter(c => c.vencimiento).map(c => ({
+            ...c, monto: c.moneda === 'UF' ? c.estimacionCLP : c.valor
+        }));
+        const agenda = [...creditos, ...(plan.facturas || [])].filter(x=>x.vencimiento && !x.pagado)
+            .sort((a,b) => a.vencimiento.localeCompare(b.vencimiento));
+        const usaEstimacion = agenda.some(m => m.moneda === 'UF');
+        const lineas = cfg.cuentas.filter(c => c.cupoLinea > 0 && Number.isFinite(c.usoLinea));
+        const usadas = lineas.reduce((s,c) => s+c.usoLinea,0);
+        const hasta = agenda.length ? 'Hasta el ' + fecha(agenda[agenda.length-1].vencimiento) : 'Sin vencimientos';
+        const oculto = panel.dataset.oculto === 'si';
+        let html = '<div class="familia-cabecera"><div><h2>Resumen familiar</h2><small>Al ' + fecha(plan.corte, true) +
+            '</small></div><button type="button" onclick="alternarPlanFamiliar()">' +
+            (oculto ? 'Ver resumen' : 'Ocultar resumen') + '</button></div>';
+        html += '<div' + (oculto ? ' hidden' : '') + '><div class="familia-resumen"><div><span>Ingresos recibidos</span><b>' +
+            clp(sumar(ingresos)) + '</b><small>Desde el ' + fecha(plan.desde) + '</small></div><div><span>Por pagar' +
+            (usaEstimacion ? ' aprox.' : '') + '</span><b>' + clp(sumar(agenda)) + '</b><small>' + hasta + '</small></div></div>';
+
+        const fondo = plan.fondo;
+        if (fondo?.prioridades?.length) {
+            const destinos = fondo.prioridades.map(id=>creditos.find(c=>c.id===id && !c.pagado)).filter(Boolean);
+            const recibido = sumar(ingresos.filter(m=>m.categoria===fondo.categoria));
+            if (destinos.length) {
+                const restante = recibido - destinos[0].monto;
+                const detalle = restante < 0 ? 'Faltan ' + clp(-restante) + ' para ' + destinos[0].nombre :
+                    'Cuota cubierta con el fondo. Excedente de ' + clp(restante);
+                html += '<div class="familia-fondo"><b>' + textoHTML(detalle) +
+                    '</b><small>Si conservas todos los ingresos del fondo. ' + (destinos[1] ? 'El excedente se destina a ' + textoHTML(destinos[1].nombre) + '.' : '') + '</small></div>';
+            }
+        }
+        const detalleAgenda = agenda.map(x => {
+            const uf = x.moneda === 'UF';
+            const detalle = uf ? Number(x.valor).toLocaleString('es-CL',{minimumFractionDigits:4}) + ' UF · Estimación en pesos' :
+                x.cierre ? 'Cierre del ' + fecha(x.cierre) + (x.minimo ? ' · Mínimo incluido ' + clp(x.minimo) : '') : 'Cuota de consumo';
+            return fila(fecha(x.vencimiento) + ' · ' + x.nombre,(uf ? '≈ ' : '') + clp(x.monto),detalle);
+        }).join('');
+        html += apartado('planPagos','Próximos vencimientos','',detalleAgenda +
+            '<p>El total considera el pago completo de lo facturado. Las líneas utilizadas y las compras del ciclo abierto se muestran aparte.</p>',true);
+        html += apartado('planLineas','Líneas utilizadas',clp(usadas),lineas.map(c=>fila(c.nombre,clp(c.usoLinea),
+            'Cupo ' + clp(c.cupoLinea) + ' · Disponible ' + clp(Math.max(0,c.cupoLinea-c.usoLinea)))).join('') +
+            '<p>Saldos informados' + (plan.lineasFecha ? ' al ' + fecha(plan.lineasFecha) : '') + '. El cupo disponible es crédito.</p>');
+        html += apartado('planIngresos','Ingresos recibidos',clp(sumar(ingresos)),ingresos.map(m => {
+            const cuenta = cfg.cuentas.find(c=>m.tipo==='IngresoCuenta_'+c.id);
+            return fila(m.descripcion,clp(m.monto),fecha(m.fecha) + (cuenta ? ' · ' + cuenta.nombre : ''));
+        }).join('') + '<p>' + textoHTML(fondo?.nota) + '</p><p>' + textoHTML(fondo?.criterio) + '</p>');
+        html += apartado('planFuturos','Ingresos por confirmar','',
+            (plan.previstos || []).map(p=>fila((p.fecha ? fecha(p.fecha) + ' · ' : '') + p.nombre,
+                p.referencia ? clp(p.referencia) : 'Por definir', p.nota)).join('') +
+                '<p>Estas referencias quedan fuera del total recibido.</p>');
+        const avances = (plan.avances || []).map(a=>Number(a.cuota) + ' de ' + Number(a.plazo)).join(' y ');
+        html += apartado('planAntecedentes','Créditos y liquidaciones anteriores','',
+            creditos.map(c=>fila(c.nombre, c.moneda==='UF' ? Number(c.valor).toLocaleString('es-CL',{minimumFractionDigits:4})+' UF' : clp(c.valor),
+                (c.nota || '') + (c.ultimoPago ? ' Pago del ' + fecha(c.ultimoPago.fecha) + ' por ' + clp(c.ultimoPago.monto) + '.' : ''))).join('') +
+            (avances ? '<p>Los avances informados son ' + avances + '. Falta identificar el banco de cada uno.</p>' : '') +
+            (plan.historial || []).map(h=>fila('Sueldo · ' + new Date(h.mes+'-01T12:00:00').toLocaleDateString('es-CL',{month:'long',year:'numeric'}),
+                clp(h.monto),h.nota)).join('') + '<p>' + textoHTML(plan.historialNota) + '</p>');
+        panel.innerHTML = html + '</div>';
+    }
+    function alternarPlanFamiliar() {
+        const panel = cmrUI('resumenFamiliar');
+        panel.dataset.oculto = panel.dataset.oculto === 'si' ? 'no' : 'si';
+        pintarPlanFamiliar();
+    }
+
+
     function render() {
         if(!Array.isArray(db)) db = [];
         const ciclo = getCiclo(); document.getElementById('infoCicloGraf').innerText = ` (${ciclo.inicio.toLocaleDateString()} al ${ciclo.fin.toLocaleDateString()})`;
@@ -1249,8 +1370,11 @@
         });
 
         globalTarjetasData = tData;
+        const conResumen = !!cfg.planFamiliar?.corte;
+        pintarPlanFamiliar();
+        cmrUI('bloqueCreditos').hidden = conResumen;
 
-        if(cfg.creditos) {
+        if(!conResumen && cfg.creditos) {
             cfg.creditos.forEach(c => {
                 let vP = c.moneda==='UF' ? Math.round(c.valor*valorUF) : c.valor; let restan = c.totCuotas - (pCredHist[c.nombre] || 0);
                 pC.innerHTML += `<div style="font-size:11px; border-bottom:1px solid #eee; padding:5px 0;"><strong>${c.nombre}:</strong> Restan ${restan} cuotas ($${(restan*vP).toLocaleString()})</div>`;
@@ -1262,7 +1386,10 @@
         if(Object.keys(ingresosPorCat).length > 0) { ingresosResumen = `<div style="margin-top:8px; border-top:1px solid rgba(255,255,255,0.3); padding-top:5px;">`; for(let cat in ingresosPorCat) ingresosResumen += `<div style="font-size:9px;">🟢 ${cat}: $${ingresosPorCat[cat].toLocaleString()}</div>`; ingresosResumen += `</div>`; }
         
         cfg.cuentas.forEach((c, idx) => {
-            let extra = (idx === 0) ? ingresosResumen : '';
+            // La vista familiar separa los abonos informados de los saldos bancarios.
+            if (conResumen && consultaActiva && !(cuentaData[c.id]?.saldo)) return;
+            let extra = (idx === 0 && !conResumen) ? ingresosResumen : '';
+            if (conResumen && consultaActiva) extra = '<span class="sub-dato">Movimientos registrados</span>';
             let sReal = cuentaData[c.id]?.saldo||0; let sMuestra = Math.max(0, sReal);
             let dispHtml = '';
             
@@ -1270,7 +1397,7 @@
             let strMuestra = formatMoney(sMuestra, idUi);
             
             if(c.cupoLinea && c.cupoLinea > 0) {
-                let sLinea = c.cupoLinea + Math.min(0, sReal);
+                let sLinea = Math.max(0, c.cupoLinea - (Number(c.usoLinea) || 0) + Math.min(0, sReal));
                 dispHtml = `<div style="color:#ffc107; font-size:10px; font-weight:bold; margin-top:5px;">⚡ Línea Disp: ${formatMoney(sLinea, idUi)}</div>`;
             }
             let eyeBtn = `<button class="btn-eye" onclick="toggleHideCard('${idUi}')">${getEyeIcon(idUi)}</button>`;
@@ -1278,6 +1405,7 @@
         });
 
         cfg.cajas.forEach((c, idx) => {
+            if (conResumen && consultaActiva && !cajaData[c.id]) return;
             let saldo = cajaData[c.id] || 0; let metaCaja = (idx === 0) ? metaCreditosTotales : 0; let metaHtml = '';
             let idUi = 'caja_' + c.id;
             let strSaldo = formatMoney(saldo, idUi);
@@ -1295,12 +1423,14 @@
             let idUi = 'tarjeta_' + t.id;
             let strTot = formatMoney(totPagar, idUi);
             let strArr = formatMoney(arrastre, idUi);
+            const pieTarjeta = conResumen && !arrastre ? 'Ciclo abierto · ' + fmt(ciclo.inicio) + ' al ' + fmt(ciclo.fin) : 'Arrastre previo: ' + strArr;
             let eyeBtn = `<button class="btn-eye" onclick="toggleHideCard('${idUi}')">${getEyeIcon(idUi)}</button>`;
             
-            htmlDash += `<div class="card" style="background: linear-gradient(135deg, ${t.color}, #222);">${eyeBtn}<div><h3>${t.nombre} <span style="font-size:7px; font-weight:normal;">(Corte ${t.diaCorte})</span></h3><div class="monto" style="font-size:16px;">${strTot}</div><span class="sub-dato sub-interactivo" onclick="verEstadoCuenta('${t.id}')">Ver Estado de Cuenta</span></div><div class="arrastre">Arrastre previo: ${strArr}</div></div>`; 
+            htmlDash += `<div class="card" style="background: linear-gradient(135deg, ${t.color}, #222);">${eyeBtn}<div><h3>${t.nombre} <span style="font-size:7px; font-weight:normal;">(Corte ${t.diaCorte})</span></h3><div class="monto" style="font-size:16px;">${strTot}</div><span class="sub-dato sub-interactivo" onclick="verEstadoCuenta('${t.id}')">Ver Estado de Cuenta</span></div><div class="arrastre">${pieTarjeta}</div></div>`;
         });
         
         cfg.lineas.forEach(l => { 
+            if (conResumen && consultaActiva && !lineaData[l.id]) return;
             let idUi = 'linea_' + l.id;
             let strMonto = formatMoney(Math.max(0, lineaData[l.id]), idUi);
             let eyeBtn = `<button class="btn-eye" onclick="toggleHideCard('${idUi}')">${getEyeIcon(idUi)}</button>`;
@@ -1330,13 +1460,17 @@
         document.getElementById('valRacha').innerText = ult ? Math.max(0, Math.floor((hoy - new Date(ult.fecha+'T12:00:00'))/864e5)) : 0;
         
         const tb = document.querySelector('#tablaHistorial tbody'); let filasHistorial = '';
-        [...db].reverse().slice(0, consultaActiva ? db.length : 15).forEach(m => { 
+        const historial = [...db].reverse();
+        if (conResumen) historial.sort((a,b) => b.fecha.localeCompare(a.fecha));
+        historial.slice(0, consultaActiva ? db.length : 15).forEach(m => {
             if(!m || !m.tipo || typeof m.tipo !== 'string') return;
             let badgeTipo = m.tipo.startsWith('Ingreso') ? '<span class="bag" style="background:#28a745;color:#fff;">Ingreso</span>' : '<span class="bag" style="background:#dc3545;color:#fff;">Gasto</span>';
             if(m.tipo.startsWith('Traspaso') || m.tipo.startsWith('Pago')) badgeTipo = '<span class="bag" style="background:#6c757d;color:#fff;">Movimiento</span>'; else if(m.tipo.startsWith('Ajuste_')) badgeTipo = '<span class="bag" style="background:#17a2b8;color:#fff;">Ajuste Banco</span>'; else if(m.tipo === 'TransferenciaInterna') badgeTipo = '<span class="bag" style="background:#17a2b8;color:#fff;">Transf. Interna</span>';
             
             let badgeOri = '<span class="bag" style="background:#007bff;color:#fff;">Débito</span>';
-            if(m.tipo.startsWith('GastoCuenta_')) badgeOri = `<span class="bag" style="background:#007bff;color:#fff;">${cfg.cuentas.find(x=>x.id===m.tipo.replace('GastoCuenta_',''))?.nombre||'Cuenta'}</span>`;
+            if(m.tipo.startsWith('IngresoCuenta_')) badgeOri = '<span class="bag" style="background:#12634e;color:white;">' +
+                textoHTML(cfg.cuentas.find(x=>x.id===m.tipo.replace('IngresoCuenta_',''))?.nombre || 'Cuenta') + '</span>';
+            else if(m.tipo.startsWith('GastoCuenta_')) badgeOri = `<span class="bag" style="background:#007bff;color:#fff;">${cfg.cuentas.find(x=>x.id===m.tipo.replace('GastoCuenta_',''))?.nombre||'Cuenta'}</span>`;
             else if(m.tipo.startsWith('Gasto_')) badgeOri = `<span class="bag" style="background:#333;color:#fff;">${m.tipo.replace('Gasto_','')}</span>`; 
             else if(m.tipo.startsWith('GastoLinea_')) badgeOri = `<span class="bag" style="background:#6f42c1;color:#fff;">Línea</span>`;
             else if(m.tipo === 'TransferenciaInterna') badgeOri = ``;
